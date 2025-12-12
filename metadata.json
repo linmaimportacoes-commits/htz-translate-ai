@@ -1,0 +1,5 @@
+{
+  "name": "HZT Translate AI",
+  "description": "Traduza arquivos Excel inteiros automaticamente preservando a formatação usando a IA do Google Gemini.",
+  "requestFramePermissions": []
+}
