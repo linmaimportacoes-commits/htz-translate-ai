@@ -1,5 +1,8 @@
+export type AiModel = 'gemini' | 'deepseek';
+
 export interface TranslationConfig {
   targetLanguage: string;
+  model: AiModel;
 }
 
 export enum ProcessingStatus {

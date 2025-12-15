@@ -1,6 +1,6 @@
 import * as XLSX from 'xlsx';
 import { TranslationService } from './translationService';
-import { StatusMessages } from '../types';
+import { StatusMessages, AiModel } from '../types';
 
 export class ExcelService {
   private translationService: TranslationService;
@@ -12,6 +12,7 @@ export class ExcelService {
   async processFile(
     file: File, 
     targetLanguage: string,
+    model: AiModel,
     messages: StatusMessages,
     onStatusUpdate: (status: string, progress: number) => void
   ): Promise<Blob> {
@@ -58,7 +59,8 @@ export class ExcelService {
     
     const translations = await this.translationService.translateBatch(
       textArray, 
-      targetLanguage, 
+      targetLanguage,
+      model,
       (progress) => {
         // Map 0-100 translation progress to 20-90 overall progress
         const overall = 20 + Math.floor((progress * 0.7));

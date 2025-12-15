@@ -2,16 +2,24 @@ import React, { useState, useCallback } from 'react';
 import { FileUploader } from './components/FileUploader';
 import { LanguageSelector } from './components/LanguageSelector';
 import { ExcelService } from './services/excelService';
-import { ProcessingState, ProcessingStatus } from './types';
-import { Loader2, CheckCircle2, AlertCircle, Download, Wand2, Globe } from 'lucide-react';
+import { WordService } from './services/wordService';
+import { ProcessingState, ProcessingStatus, AiModel } from './types';
+import { Loader2, CheckCircle2, AlertCircle, Download, Wand2, Globe, Bot, FileSpreadsheet, FileText } from 'lucide-react';
 import { translations, uiLanguages, getTargetLanguages } from './locales';
 
+// Initialize services
 const excelService = new ExcelService();
+const wordService = new WordService();
+
+type AppMode = 'excel' | 'word';
 
 export default function App() {
   const [uiLang, setUiLang] = useState('pt');
+  const [mode, setMode] = useState<AppMode>('excel');
   const [file, setFile] = useState<File | null>(null);
-  const [targetLang, setTargetLang] = useState('en'); // Default target to English since UI defaults to PT
+  const [targetLang, setTargetLang] = useState('en'); 
+  const [selectedModel, setSelectedModel] = useState<AiModel>('gemini');
+
   const [state, setState] = useState<ProcessingState>({
     status: ProcessingStatus.IDLE,
     progress: 0,
@@ -49,23 +57,44 @@ export default function App() {
     });
 
     try {
-      const translatedBlob = await excelService.processFile(
-        file,
-        targetLang,
-        statusMessages,
-        (message, progress) => {
-          setState((prev) => ({
-            ...prev,
-            status: ProcessingStatus.TRANSLATING,
-            message,
-            progress,
-          }));
-        }
-      );
+      let translatedBlob: Blob;
+
+      if (mode === 'excel') {
+        translatedBlob = await excelService.processFile(
+          file,
+          targetLang,
+          selectedModel,
+          statusMessages,
+          (message, progress) => {
+            setState((prev) => ({
+              ...prev,
+              status: ProcessingStatus.TRANSLATING,
+              message,
+              progress,
+            }));
+          }
+        );
+      } else {
+        translatedBlob = await wordService.processFile(
+            file,
+            targetLang,
+            selectedModel,
+            statusMessages,
+            (message, progress) => {
+              setState((prev) => ({
+                ...prev,
+                status: ProcessingStatus.TRANSLATING,
+                message,
+                progress,
+              }));
+            }
+          );
+      }
 
       // Create download link
       const url = URL.createObjectURL(translatedBlob);
-      const newFileName = `traduzido_${targetLang}_${file.name}`;
+      const prefix = mode === 'word' ? 'traduzido_word_' : 'traduzido_';
+      const newFileName = `${prefix}${targetLang}_${file.name}`;
 
       setState({
         status: ProcessingStatus.COMPLETED,
@@ -85,20 +114,23 @@ export default function App() {
     }
   };
 
+  // Theme Helpers
+  const primaryColor = mode === 'excel' ? 'indigo' : 'blue';
+  
   return (
-    <div className="min-h-screen bg-gray-50 text-gray-900 font-sans selection:bg-indigo-100 selection:text-indigo-900">
+    <div className={`min-h-screen bg-gray-50 text-gray-900 font-sans selection:bg-${primaryColor}-100 selection:text-${primaryColor}-900`}>
       
       {/* Header */}
-      <header className="bg-white border-b border-gray-200 sticky top-0 z-10">
+      <header className="bg-white border-b border-gray-200 sticky top-0 z-10 transition-colors">
         <div className="max-w-3xl mx-auto px-4 sm:px-6 lg:px-8 h-16 flex items-center justify-between">
           <div className="flex items-center gap-2">
-            <div className="bg-indigo-600 p-1.5 rounded-lg">
+            <div className={`p-1.5 rounded-lg transition-colors ${mode === 'excel' ? 'bg-indigo-600' : 'bg-blue-600'}`}>
               <Wand2 className="w-5 h-5 text-white" />
             </div>
-            <h1 className="text-xl font-bold bg-clip-text text-transparent bg-gradient-to-r from-indigo-600 to-violet-600 hidden sm:block">
+            <h1 className={`text-xl font-bold bg-clip-text text-transparent hidden sm:block bg-gradient-to-r ${mode === 'excel' ? 'from-indigo-600 to-violet-600' : 'from-blue-600 to-cyan-600'}`}>
               {t.appTitle}
             </h1>
-            <h1 className="text-xl font-bold bg-clip-text text-transparent bg-gradient-to-r from-indigo-600 to-violet-600 sm:hidden">
+            <h1 className={`text-xl font-bold bg-clip-text text-transparent sm:hidden bg-gradient-to-r ${mode === 'excel' ? 'from-indigo-600 to-violet-600' : 'from-blue-600 to-cyan-600'}`}>
               HZT AI
             </h1>
           </div>
@@ -106,7 +138,7 @@ export default function App() {
           <div className="flex items-center gap-4">
             {/* UI Language Switcher */}
             <div className="relative group">
-              <button className="flex items-center gap-1.5 px-3 py-1.5 text-sm font-medium text-gray-600 hover:text-indigo-600 hover:bg-indigo-50 rounded-lg transition-colors">
+              <button className={`flex items-center gap-1.5 px-3 py-1.5 text-sm font-medium text-gray-600 hover:text-${primaryColor}-600 hover:bg-${primaryColor}-50 rounded-lg transition-colors`}>
                 <Globe className="w-4 h-4" />
                 <span>{uiLanguages.find(l => l.code === uiLang)?.flag}</span>
                 <span className="hidden sm:inline">{uiLanguages.find(l => l.code === uiLang)?.code.toUpperCase()}</span>
@@ -117,7 +149,7 @@ export default function App() {
                   <button
                     key={lang.code}
                     onClick={() => setUiLang(lang.code)}
-                    className={`w-full text-left px-3 py-2 text-sm rounded-md flex items-center gap-2 ${uiLang === lang.code ? 'bg-indigo-50 text-indigo-700 font-medium' : 'text-gray-700 hover:bg-gray-50'}`}
+                    className={`w-full text-left px-3 py-2 text-sm rounded-md flex items-center gap-2 ${uiLang === lang.code ? `bg-${primaryColor}-50 text-${primaryColor}-700 font-medium` : 'text-gray-700 hover:bg-gray-50'}`}
                   >
                     <span>{lang.flag}</span>
                     {lang.name}
@@ -141,13 +173,41 @@ export default function App() {
           </p>
         </div>
 
-        <div className="bg-white rounded-2xl shadow-xl border border-gray-100 overflow-hidden">
+        {/* Mode Switcher */}
+        <div className="flex justify-center mb-8">
+            <div className="bg-white p-1 rounded-xl shadow-sm border border-gray-200 inline-flex">
+                <button
+                    onClick={() => { setMode('excel'); setFile(null); }}
+                    className={`px-6 py-2.5 rounded-lg text-sm font-medium flex items-center gap-2 transition-all duration-200 ${
+                        mode === 'excel' 
+                        ? 'bg-indigo-600 text-white shadow-md' 
+                        : 'text-gray-600 hover:bg-gray-50'
+                    }`}
+                >
+                    <FileSpreadsheet className="w-4 h-4" />
+                    {t.modeExcel}
+                </button>
+                <button
+                    onClick={() => { setMode('word'); setFile(null); }}
+                    className={`px-6 py-2.5 rounded-lg text-sm font-medium flex items-center gap-2 transition-all duration-200 ${
+                        mode === 'word' 
+                        ? 'bg-blue-600 text-white shadow-md' 
+                        : 'text-gray-600 hover:bg-gray-50'
+                    }`}
+                >
+                    <FileText className="w-4 h-4" />
+                    {t.modeWord}
+                </button>
+            </div>
+        </div>
+
+        <div className="bg-white rounded-2xl shadow-xl border border-gray-100 overflow-hidden transition-all duration-300">
           <div className="p-8 space-y-8">
             
             {/* Step 1: Upload */}
             <section>
               <h3 className="text-sm font-semibold text-gray-900 uppercase tracking-wider mb-3 flex items-center gap-2">
-                <span className="flex items-center justify-center w-6 h-6 rounded-full bg-indigo-100 text-indigo-600 text-xs">1</span>
+                <span className={`flex items-center justify-center w-6 h-6 rounded-full bg-${primaryColor}-100 text-${primaryColor}-600 text-xs`}>1</span>
                 {t.step1}
               </h3>
               <FileUploader 
@@ -155,17 +215,25 @@ export default function App() {
                 selectedFile={file} 
                 onClear={handleClear}
                 disabled={state.status === ProcessingStatus.PARSING || state.status === ProcessingStatus.TRANSLATING} 
-                texts={t.upload}
+                accept={mode === 'excel' ? ".xlsx,.xls" : ".docx"}
+                mode={mode}
+                texts={{
+                    dragDrop: t.upload.dragDrop,
+                    support: mode === 'excel' ? t.upload.supportExcel : t.upload.supportWord,
+                    selectAlert: t.upload.selectAlert
+                }}
               />
             </section>
 
             {/* Step 2: Config */}
             <section className={!file ? 'opacity-50 pointer-events-none filter grayscale transition-all' : 'transition-all'}>
                <h3 className="text-sm font-semibold text-gray-900 uppercase tracking-wider mb-3 flex items-center gap-2">
-                <span className="flex items-center justify-center w-6 h-6 rounded-full bg-indigo-100 text-indigo-600 text-xs">2</span>
+                <span className={`flex items-center justify-center w-6 h-6 rounded-full bg-${primaryColor}-100 text-${primaryColor}-600 text-xs`}>2</span>
                 {t.step2}
               </h3>
-              <div className="max-w-xs">
+              
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                {/* Language Selector */}
                 <LanguageSelector 
                   label={t.targetLangLabel}
                   selected={targetLang} 
@@ -173,6 +241,28 @@ export default function App() {
                   disabled={state.status === ProcessingStatus.TRANSLATING}
                   languages={getTargetLanguages(uiLang)}
                 />
+
+                {/* Model Selector */}
+                <div className="relative">
+                  <label className="block text-sm font-medium text-gray-700 mb-1 flex items-center gap-2">
+                    <Bot className="w-4 h-4" />
+                    {t.modelLabel}
+                  </label>
+                  <div className="relative">
+                    <select
+                      value={selectedModel}
+                      onChange={(e) => setSelectedModel(e.target.value as AiModel)}
+                      disabled={state.status === ProcessingStatus.TRANSLATING}
+                      className="appearance-none block w-full pl-3 pr-10 py-3 text-base border-gray-300 focus:outline-none focus:ring-indigo-500 focus:border-indigo-500 sm:text-sm rounded-lg border shadow-sm bg-white disabled:bg-gray-100 disabled:text-gray-400 transition-colors cursor-pointer"
+                    >
+                      <option value="gemini">{t.models.gemini}</option>
+                      <option value="deepseek">{t.models.deepseek}</option>
+                    </select>
+                    <div className="pointer-events-none absolute inset-y-0 right-0 flex items-center px-2 text-gray-700">
+                      <Bot className="h-4 w-4 opacity-50" />
+                    </div>
+                  </div>
+                </div>
               </div>
             </section>
 
@@ -184,7 +274,13 @@ export default function App() {
                 <button
                   onClick={handleTranslate}
                   disabled={!file}
-                  className="w-full sm:w-auto px-8 py-3 bg-indigo-600 hover:bg-indigo-700 disabled:bg-gray-300 disabled:cursor-not-allowed text-white font-medium rounded-xl shadow-lg shadow-indigo-200 transition-all transform active:scale-95 flex items-center justify-center gap-2"
+                  className={`w-full sm:w-auto px-8 py-3 text-white font-medium rounded-xl shadow-lg transition-all transform active:scale-95 flex items-center justify-center gap-2
+                    ${mode === 'excel' 
+                        ? 'bg-indigo-600 hover:bg-indigo-700 shadow-indigo-200' 
+                        : 'bg-blue-600 hover:bg-blue-700 shadow-blue-200'
+                    }
+                    disabled:bg-gray-300 disabled:cursor-not-allowed disabled:shadow-none
+                  `}
                 >
                   <Wand2 className="w-5 h-5" />
                   {t.translateBtn}
@@ -196,14 +292,14 @@ export default function App() {
                 <div className="w-full max-w-md space-y-3">
                   <div className="flex items-center justify-between text-sm text-gray-600">
                     <span className="flex items-center gap-2">
-                      <Loader2 className="w-4 h-4 animate-spin text-indigo-600" />
+                      <Loader2 className={`w-4 h-4 animate-spin ${mode === 'excel' ? 'text-indigo-600' : 'text-blue-600'}`} />
                       {state.message}
                     </span>
-                    <span className="font-semibold text-indigo-600">{state.progress}%</span>
+                    <span className={`font-semibold ${mode === 'excel' ? 'text-indigo-600' : 'text-blue-600'}`}>{state.progress}%</span>
                   </div>
                   <div className="h-2 bg-gray-100 rounded-full overflow-hidden">
                     <div 
-                      className="h-full bg-indigo-600 rounded-full transition-all duration-500 ease-out"
+                      className={`h-full rounded-full transition-all duration-500 ease-out ${mode === 'excel' ? 'bg-indigo-600' : 'bg-blue-600'}`}
                       style={{ width: `${state.progress}%` }}
                     />
                   </div>
